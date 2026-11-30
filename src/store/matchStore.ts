@@ -1,14 +1,35 @@
 import i18n from '../locales';
-import { playAiTurn } from '../game/ai/simpleAi';
+import { chooseAiMove } from '../game/ai/simpleAi';
 import { create } from 'zustand';
 import {
     createNewGame,
     rollForTurn,
+    rollDie,
+    setRoll,
     listMoves,
     applyPlayerMove,
 } from '../game/engine';
 import type { GameState } from '../game/engine';
-import type { PipMove as Move } from '../game/engine/types';
+import type { DieValue, PipMove as Move } from '../game/engine/types';
+
+// زمان‌بندی نوبت ربات (میلی‌ثانیه) — بازیکن تاس و حرکت‌های ربات را می‌بیند
+/** Pause before the robot rolls. */
+export const AI_THINK_MS = 500;
+/** How long the robot's dice stay on screen before its first move. */
+export const AI_SHOW_DICE_MS = 1000;
+/** Pause between the robot's single checker moves. */
+export const AI_MOVE_STEP_MS = 500;
+
+/** What the robot rolled and played in its latest turn (shown to the player). */
+export interface AiTurnInfo {
+  dice: [DieValue, DieValue];
+  moves: Move[];
+  /** True when the roll left the robot without any legal move. */
+  noMoves: boolean;
+}
+
+// Every new match / reset bumps this, so timers of an old robot turn stop.
+let aiRunId = 0;
 
 export type MatchMode = 'ai' | 'local' | 'online';
 export type AiDifficulty = 'easy' | 'medium' | 'hard';
@@ -38,6 +59,7 @@ interface MatchStore {
   targetMoves: Move[];
   history: GameState[];
   aiThinking: boolean;
+  lastAiTurn: AiTurnInfo | null;
 
   // تایمر و اخطارها
   turnTimeLeft: number;
@@ -77,6 +99,7 @@ export const useMatchStore = create<MatchStore>((set, get) => ({
   targetMoves: [],
   history: [],
   aiThinking: false,
+  lastAiTurn: null,
 
   turnTimeLeft: 45,
   warnings: { white: 0, black: 0 },
@@ -91,6 +114,7 @@ export const useMatchStore = create<MatchStore>((set, get) => ({
   resetDraft: () => set({ ...DRAFT_DEFAULTS, draftDifficulty: DRAFT_DEFAULTS.difficulty, draftPlayerColor: DRAFT_DEFAULTS.playerColor }),
 
   startLocalMatch: () => {
+    aiRunId++;
     set({
       mode: 'local',
       gameState: createNewGame(),
@@ -99,6 +123,7 @@ export const useMatchStore = create<MatchStore>((set, get) => ({
       targetMoves: [],
       history: [],
       aiThinking: false,
+      lastAiTurn: null,
       turnTimeLeft: 45,
       warnings: { white: 0, black: 0 },
       timeoutMessage: null,
@@ -106,6 +131,7 @@ export const useMatchStore = create<MatchStore>((set, get) => ({
   },
 
   startAiMatch: () => {
+    aiRunId++;
     const { draftDifficulty, draftPlayerColor } = get();
     set({
       mode: 'ai',
@@ -117,6 +143,7 @@ export const useMatchStore = create<MatchStore>((set, get) => ({
       targetMoves: [],
       history: [],
       aiThinking: false,
+      lastAiTurn: null,
       turnTimeLeft: 45,
       warnings: { white: 0, black: 0 },
       timeoutMessage: null,
@@ -124,6 +151,7 @@ export const useMatchStore = create<MatchStore>((set, get) => ({
   },
 
   startMatch: () => {
+    aiRunId++;
     const gameState = createNewGame();
     set({
       gameState,
@@ -132,6 +160,7 @@ export const useMatchStore = create<MatchStore>((set, get) => ({
       targetMoves: [],
       history: [],
       aiThinking: false,
+      lastAiTurn: null,
       turnTimeLeft: 45,
       warnings: { white: 0, black: 0 },
       timeoutMessage: null,
@@ -200,35 +229,81 @@ export const useMatchStore = create<MatchStore>((set, get) => ({
     if (!gameState || aiThinking) return;
     if (gameState.phase === 'ended') return;
 
-    set({ aiThinking: true });
+    const runId = aiRunId;
+    const me = gameState.turn;
+    // A newer match or reset replaced this one: stop quietly.
+    const stale = () => runId !== aiRunId;
 
-    setTimeout(() => {
-      let current = get().gameState;
-      if (!current || current.phase === 'ended') {
+    const finish = (state: GameState, lastAiTurn = get().lastAiTurn) => {
+      set({
+        gameState: state,
+        lastAiTurn,
+        legalMoves: [],
+        selectedPoint: null,
+        targetMoves: [],
+        history: [],
+        aiThinking: false,
+        turnTimeLeft: 45,
+      });
+    };
+
+    // Play one checker at a time, so the player can watch every move.
+    const step = () => {
+      if (stale()) return;
+      const current = get().gameState;
+      if (!current || current.phase !== 'moving' || current.turn !== me) {
         set({ aiThinking: false });
         return;
       }
 
-      if (current.phase === 'rolling') {
-        current = rollForTurn(current);
-        set({ gameState: current });
+      const move = chooseAiMove(current, difficulty);
+      if (!move) {
+        set({ aiThinking: false });
+        return;
       }
 
-      if (current.phase === 'moving') {
-        const nextState = playAiTurn(current, difficulty);
-        set({
-          gameState: nextState,
-          legalMoves: [],
-          selectedPoint: null,
-          targetMoves: [],
-          history: [],
-          aiThinking: false,
-          turnTimeLeft: 45,
-        });
+      const next = applyPlayerMove(current, move);
+      const info = get().lastAiTurn;
+      const lastAiTurn = info ? { ...info, moves: [...info.moves, move] } : info;
+
+      if (next.phase === 'moving' && next.turn === me) {
+        set({ gameState: next, lastAiTurn });
+        setTimeout(step, AI_MOVE_STEP_MS);
       } else {
-        set({ aiThinking: false });
+        finish(next, lastAiTurn); // turn over (or game won)
       }
-    }, 800);
+    };
+
+    set({ aiThinking: true });
+
+    setTimeout(() => {
+      if (stale()) return;
+      const current = get().gameState;
+      if (current?.phase === 'moving' && current.turn === me) {
+        step(); // already rolled (should not happen): just keep playing
+        return;
+      }
+      if (!current || current.phase !== 'rolling' || current.turn !== me) {
+        set({ aiThinking: false });
+        return;
+      }
+
+      // Roll in the open: the dice stay visible before the robot moves.
+      const d1 = rollDie();
+      const d2 = rollDie();
+      const rolled = setRoll(current, d1, d2);
+      const noMoves = rolled.turn !== me; // engine passed the turn at once
+
+      const lastAiTurn: AiTurnInfo = { dice: [d1, d2], moves: [], noMoves };
+
+      if (noMoves) {
+        finish(rolled, lastAiTurn);
+        return;
+      }
+
+      set({ gameState: rolled, lastAiTurn });
+      setTimeout(step, AI_SHOW_DICE_MS);
+    }, AI_THINK_MS);
   },
 
   tickTimer: () => {
@@ -267,7 +342,8 @@ export const useMatchStore = create<MatchStore>((set, get) => ({
     }
   },
 
-  resetMatch: () =>
+  resetMatch: () => {
+    aiRunId++;
     set({
       gameState: null,
       selectedPoint: null,
@@ -275,8 +351,10 @@ export const useMatchStore = create<MatchStore>((set, get) => ({
       targetMoves: [],
       history: [],
       aiThinking: false,
+      lastAiTurn: null,
       turnTimeLeft: 45,
       warnings: { white: 0, black: 0 },
       timeoutMessage: null,
-    }),
+    });
+  },
 }));

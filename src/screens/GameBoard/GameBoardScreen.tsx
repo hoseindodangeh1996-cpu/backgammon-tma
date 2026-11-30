@@ -9,8 +9,11 @@ import { useHaptic } from '../../hooks/useHaptic';
 import type { GameState } from '../../game/engine';
 import { Board } from '../../components/board';
 import type { BoardLabels, BoardSpot } from '../../components/board';
-import { Dice } from '../../components/dice';
+import { Dice, Die } from '../../components/dice';
+import type { PipMove } from '../../game/engine';
 import {
+  BAR_FROM,
+  OFF_TO,
   fromToSpot,
   spotToNumber,
   toDiceItems,
@@ -42,6 +45,7 @@ const showHints = useAppStore((s) => s.showHints);
   const selectedPoint = useMatchStore((s) => s.selectedPoint);
   const targetMoves = useMatchStore((s) => s.targetMoves);
   const aiThinking = useMatchStore((s) => s.aiThinking);
+  const lastAiTurn = useMatchStore((s) => s.lastAiTurn);
   const turnTimeLeft = useMatchStore((s) => s.turnTimeLeft);
   const warnings = useMatchStore((s) => s.warnings);
   const timeoutMessage = useMatchStore((s) => s.timeoutMessage);
@@ -166,8 +170,25 @@ const showHints = useAppStore((s) => s.showHints);
 
   const vsOpponent = mode === 'ai' || mode === 'online';
 
+  // The robot's dice are on screen (it rolled and is now moving)
+  const aiPlaying = aiThinking && mode === 'ai' && !isHumanTurn && phase === 'moving';
+
+  // Robot moves as "13→7", with the bar / borne-off spots named
+  const aiColor = playerColor === 'white' ? 'black' : 'white';
+  const spotName = (n: number, isFrom: boolean) => {
+    if (isFrom && n === BAR_FROM[aiColor]) return t('game.barShort');
+    if (!isFrom && n === OFF_TO[aiColor]) return t('game.offShort');
+    return String(n);
+  };
+  const moveText = (m: PipMove) =>
+    `${spotName(m.from, true)}→${spotName(m.to, false)}${m.hit ? ' ✕' : ''}`;
+
+  // Keep the robot's latest turn visible while the player takes theirs
+  const showAiPanel = mode === 'ai' && lastAiTurn !== null && phase !== 'ended';
+
   let status: string;
-  if (aiThinking) status = t('game.aiThinking');
+  if (aiPlaying) status = t('game.aiPlaying');
+  else if (aiThinking) status = t('game.aiThinking');
   else if (vsOpponent) status = isHumanTurn ? t('game.yourTurn') : t('game.opponentTurn');
   else status = turn === 'white' ? t('game.whiteTurn') : t('game.blackTurn');
 
@@ -241,7 +262,27 @@ const showHints = useAppStore((s) => s.showHints);
           />
         </div>
 
-        <div className="h-1" />
+        {showAiPanel && lastAiTurn ? (
+          <div
+            data-testid="ai-last-turn"
+            className="flex w-full flex-col items-center gap-1 rounded-xl border border-amber-500/30 bg-stone-900/80 px-1.5 py-1.5"
+          >
+            <span className="text-[10px] font-semibold leading-tight text-amber-300">
+              {t('game.aiLastTurn')}
+            </span>
+            <div className="flex gap-1">
+              <Die value={lastAiTurn.dice[0]} small />
+              <Die value={lastAiTurn.dice[1]} small />
+            </div>
+            <span className="text-center text-[10px] leading-tight text-amber-100">
+              {lastAiTurn.noMoves
+                ? t('game.noMoves')
+                : lastAiTurn.moves.map(moveText).join(', ') || '…'}
+            </span>
+          </div>
+        ) : (
+          <div className="h-1" />
+        )}
       </div>
 
       {hasTimer && timeoutMessage && (
