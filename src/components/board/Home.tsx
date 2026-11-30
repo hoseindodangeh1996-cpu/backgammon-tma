@@ -23,7 +23,7 @@ export function Home({ whiteOff, blackOff, isTarget, onClick, label }: HomeProps
       type="button"
       aria-label={label}
       onClick={onClick}
-      className={`flex h-full w-full flex-col justify-between rounded-md bg-amber-950 py-2 ${
+      className={`flex h-full w-full flex-col justify-between rounded-md py-2 ${
         isTarget ? 'animate-pulse ring-4 ring-emerald-400' : ''
       }`}
     >

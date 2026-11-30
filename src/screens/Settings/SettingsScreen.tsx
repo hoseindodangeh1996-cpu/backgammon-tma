@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/store/appStore';
 import { useHaptic } from '@/hooks/useHaptic';
+import { playSound } from '@/services/sound';
 import { ScreenHeader } from '@/components/layout/ScreenHeader';
 import { cn } from '@/lib/cn';
 
@@ -41,12 +42,10 @@ export function SettingsScreen() {
   const { impact } = useHaptic();
   const goToMenu = useAppStore((s) => s.goToMenu);
   const soundEnabled = useAppStore((s) => s.soundEnabled);
-  const hapticsEnabled = useAppStore((s) => s.hapticsEnabled);
-  const reducedMotion = useAppStore((s) => s.reducedMotion);
+  const showHints = useAppStore((s) => s.showHints);
   const introSeen = useAppStore((s) => s.introSeen);
   const setSoundEnabled = useAppStore((s) => s.setSoundEnabled);
-  const setHapticsEnabled = useAppStore((s) => s.setHapticsEnabled);
-  const setReducedMotion = useAppStore((s) => s.setReducedMotion);
+  const setShowHints = useAppStore((s) => s.setShowHints);
   const resetIntroPreference = useAppStore((s) => s.resetIntroPreference);
 
   const onBack = () => {
@@ -67,28 +66,21 @@ export function SettingsScreen() {
           label={t('settings.sound')}
           value={soundEnabled}
           onToggle={() => {
-            impact('light');
-            setSoundEnabled(!soundEnabled);
+            const next = !soundEnabled;
+            setSoundEnabled(next);
+            if (next) {
+              playSound('roll'); // a short sample so you can hear it works
+            }
           }}
         />
         <ToggleRow
-          label={t('settings.haptics')}
-          value={hapticsEnabled}
-          onToggle={() => setHapticsEnabled(!hapticsEnabled)}
-        />
-        <ToggleRow
-          label={t('settings.reducedMotion')}
-          value={reducedMotion}
+          label={t('settings.hints')}
+          value={showHints}
           onToggle={() => {
             impact('light');
-            setReducedMotion(!reducedMotion);
+            setShowHints(!showHints);
           }}
         />
-
-        <div className="mt-1 rounded-xl border border-gold/20 bg-night/40 px-4 py-3">
-          <p className="text-sm text-cream">{t('settings.language')}</p>
-          <p className="mt-1 text-xs text-gold-soft">{t('settings.languageHy')}</p>
-        </div>
 
         {introSeen && (
           <button

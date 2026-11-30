@@ -264,4 +264,42 @@ export function hideBackButton(): void {
   unbindBackButton();
 }
 
+type FullscreenApi = {
+  isFullscreen?: boolean;
+  requestFullscreen?: () => void;
+  exitFullscreen?: () => void;
+};
+
+/** Try to get a landscape, full-screen game view. Every step is optional. */
+export async function enterLandscapeMode(): Promise<void> {
+  try {
+    const api = WebApp as unknown as FullscreenApi;
+    if (!api.isFullscreen) api.requestFullscreen?.();
+  } catch {
+    // Old Telegram client: ignore.
+  }
+  try {
+    const orientation = screen.orientation as unknown as {
+      lock?: (o: string) => Promise<void>;
+    };
+    await orientation?.lock?.('landscape');
+  } catch {
+    // Not allowed on this device: the CSS fallback in App.tsx handles it.
+  }
+}
+
+export function leaveLandscapeMode(): void {
+  try {
+    (screen.orientation as unknown as { unlock?: () => void })?.unlock?.();
+  } catch {
+    // Ignore.
+  }
+  try {
+    const api = WebApp as unknown as FullscreenApi;
+    if (api.isFullscreen) api.exitFullscreen?.();
+  } catch {
+    // Ignore.
+  }
+}
+
 export { WebApp };

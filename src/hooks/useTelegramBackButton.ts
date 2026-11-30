@@ -4,6 +4,7 @@ import { useAppStore, type AppScreen } from '@/store/appStore';
 import { useMatchStore } from '@/store/matchStore';
 
 const SCREENS_WITH_BACK: ReadonlySet<AppScreen> = new Set([
+  'search',
   'setup',
   'settings',
   'game',

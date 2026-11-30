@@ -26,7 +26,7 @@ export function Dice({ dice, canRoll, onRoll, rollLabel }: DiceProps) {
   }
 
   return (
-    <div className="flex items-center justify-center gap-3">
+    <div className="flex flex-wrap items-center justify-center gap-2">
       {dice.map((d, i) => (
         <Die key={i} value={d.value} used={d.used} />
       ))}

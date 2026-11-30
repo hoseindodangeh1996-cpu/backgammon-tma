@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { Checker } from './Checker';
 import type { CheckerColor } from './boardTypes';
 
@@ -43,7 +44,8 @@ export function Point({
       type="button"
       aria-label={ariaLabel}
       onClick={() => onClick(index)}
-      className="relative aspect-[1/5] w-full"
+      className="relative h-full w-full"
+      style={{ containerType: 'size' } as CSSProperties}
     >
       <svg
         viewBox="0 0 100 500"
@@ -54,7 +56,7 @@ export function Point({
       </svg>
 
       <div
-        className={`relative z-10 flex h-full flex-col items-center px-[6%] ${
+        className={`relative z-10 flex h-full flex-col items-center ${
           position === 'bottom' ? 'flex-col-reverse' : ''
         }`}
       >
@@ -65,6 +67,7 @@ export function Point({
               <Checker
                 key={i}
                 color={color}
+                size="min(100cqw, 17cqh)"
                 selected={isSelected && isLast}
                 badge={isLast && count > MAX_VISIBLE ? count : undefined}
               />

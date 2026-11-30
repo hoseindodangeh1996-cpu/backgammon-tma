@@ -1,7 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMatchStore } from '../../store/matchStore';
 import { useAppStore } from '../../store/appStore';
+import { useOnlineStore } from '../../store/onlineStore';
+import { startOnlineSync } from '../../services/onlineGame';
+import { playSound } from '../../services/sound';
+import { useHaptic } from '../../hooks/useHaptic';
+import type { GameState } from '../../game/engine';
 import { Board } from '../../components/board';
 import type { BoardLabels, BoardSpot } from '../../components/board';
 import { Dice } from '../../components/dice';
@@ -13,7 +18,6 @@ import {
   toToSpot,
 } from './boardAdapter';
 
-// ایمپورت عکس‌های پس‌زمینه از پوشه assets
 import eagleImg from '../../assets/images/eagle.jpg';
 import motherImg from '../../assets/images/mother.jpg';
 import mountainsImg from '../../assets/images/mountains.jpg';
@@ -26,12 +30,15 @@ interface GameBoardScreenProps {
 
 export function GameBoardScreen({ onExit }: GameBoardScreenProps) {
   const { t } = useTranslation();
+  const { impact, notify, selection } = useHaptic();
 
   const [randomBackground, setRandomBackground] = useState<string | null>(null);
+  const prevStateRef = useRef<GameState | null>(null);
 
   const mode = useMatchStore((s) => s.mode);
   const playerColor = useMatchStore((s) => s.playerColor);
   const gameState = useMatchStore((s) => s.gameState);
+const showHints = useAppStore((s) => s.showHints);
   const selectedPoint = useMatchStore((s) => s.selectedPoint);
   const targetMoves = useMatchStore((s) => s.targetMoves);
   const aiThinking = useMatchStore((s) => s.aiThinking);
@@ -40,13 +47,16 @@ export function GameBoardScreen({ onExit }: GameBoardScreenProps) {
   const timeoutMessage = useMatchStore((s) => s.timeoutMessage);
   const tickTimer = useMatchStore((s) => s.tickTimer);
 
-  const reducedMotion = useAppStore((s) => s.reducedMotion);
+  const onlineRoomId = useOnlineStore((s) => s.match?.roomId);
 
   const startMatch = useMatchStore((s) => s.startMatch);
   const rollDice = useMatchStore((s) => s.rollDice);
   const selectPoint = useMatchStore((s) => s.selectPoint);
   const aiTurn = useMatchStore((s) => s.aiTurn);
   const resetMatch = useMatchStore((s) => s.resetMatch);
+
+  // تایمر ۴۵ ثانیه و سه اخطار فقط در بازی‌های غیر ربات (آنلاین) فعال است
+  const hasTimer = mode !== 'ai';
 
   useEffect(() => {
     if (!randomBackground) {
@@ -59,15 +69,65 @@ export function GameBoardScreen({ onExit }: GameBoardScreenProps) {
     if (!gameState) startMatch();
   }, [gameState, startMatch]);
 
+  // همگام‌سازی بازی آنلاین با حریف
   useEffect(() => {
+    if (mode !== 'online' || !onlineRoomId) return;
+    return startOnlineSync(onlineRoomId);
+  }, [mode, onlineRoomId]);
+
+  // صدا و لرزش: هر تغییر مهم در وضعیت بازی (از طرف هر کسی)
+  useEffect(() => {
+    const prev = prevStateRef.current;
+    prevStateRef.current = gameState;
+    if (!gameState || !prev || prev === gameState) return;
+
+    if (prev.phase !== 'ended' && gameState.phase === 'ended') {
+      const iWon = mode === 'local' || gameState.winner === playerColor;
+      playSound(iWon ? 'win' : 'lose');
+      notify(iWon ? 'success' : 'error');
+      return;
+    }
+
+    if (prev.phase === 'rolling' && gameState.phase === 'moving') {
+      playSound('roll');
+      impact('medium');
+      return;
+    }
+
+    if (prev.phase === 'moving') {
+      const barBefore = prev.board.bar.white + prev.board.bar.black;
+      const barAfter = gameState.board.bar.white + gameState.board.bar.black;
+      const moved =
+        gameState.turn !== prev.turn ||
+        gameState.turnMoves.length !== prev.turnMoves.length;
+
+      if (barAfter > barBefore) {
+        playSound('hit');
+        impact('heavy');
+      } else if (moved) {
+        playSound('move');
+        impact('light');
+      }
+    }
+  }, [gameState, mode, playerColor, impact, notify]);
+
+  // اخطار تایمر
+  useEffect(() => {
+    if (!timeoutMessage) return;
+    playSound('warn');
+    notify('warning');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timeoutMessage]);
+
+  useEffect(() => {
+    if (!hasTimer) return;
     if (!gameState || gameState.phase === 'ended') return;
-    if (mode === 'ai') return;
 
     const interval = setInterval(() => {
       tickTimer();
     }, 1000);
     return () => clearInterval(interval);
-  }, [gameState, mode, tickTimer]);
+  }, [hasTimer, gameState, tickTimer]);
 
   useEffect(() => {
     if (!gameState || mode !== 'ai') return;
@@ -95,31 +155,31 @@ export function GameBoardScreen({ onExit }: GameBoardScreenProps) {
 
   const selected: BoardSpot | null =
     selectedPoint !== null ? fromToSpot(selectedPoint, turn) : null;
-  
-  const targets: BoardSpot[] = reducedMotion
-    ? []
-    : targetMoves.map((m) => toToSpot(m.to, turn));
+
+  const targets: BoardSpot[] = showHints ? targetMoves.map((m) => toToSpot(m.to, turn)) : [];
 
   const handleSpotClick = (spot: BoardSpot) => {
     if (!canTap) return;
+    selection();
     selectPoint(spotToNumber(spot, turn));
   };
 
+  const vsOpponent = mode === 'ai' || mode === 'online';
+
   let status: string;
   if (aiThinking) status = t('game.aiThinking');
-  else if (mode === 'ai') status = isHumanTurn ? t('game.yourTurn') : t('game.opponentTurn');
+  else if (vsOpponent) status = isHumanTurn ? t('game.yourTurn') : t('game.opponentTurn');
   else status = turn === 'white' ? t('game.whiteTurn') : t('game.blackTurn');
 
   let winText = '';
   if (phase === 'ended' && winner) {
-    winText =
-      mode === 'ai'
-        ? winner === playerColor
-          ? t('game.youWin')
-          : t('game.youLose')
-        : winner === 'white'
-          ? t('game.whiteWins')
-          : t('game.blackWins');
+    winText = vsOpponent
+      ? winner === playerColor
+        ? t('game.youWin')
+        : t('game.youLose')
+      : winner === 'white'
+        ? t('game.whiteWins')
+        : t('game.blackWins');
   }
 
   const handleExit = () => {
@@ -131,52 +191,48 @@ export function GameBoardScreen({ onExit }: GameBoardScreenProps) {
 
   return (
     <div
-      className="relative flex min-h-screen flex-col gap-4 bg-black p-3 text-amber-50 bg-cover bg-center bg-no-repeat"
+      className="relative flex h-full w-full flex-row gap-2 overflow-hidden bg-black bg-cover bg-center p-2 text-amber-50 select-none"
       style={{
         backgroundImage: randomBackground ? `url(${randomBackground})` : 'none',
       }}
     >
-      <div className="absolute inset-0 bg-black/60 z-0"></div>
+      <div className="absolute inset-0 z-0 bg-black/70" />
 
-      <div className="relative z-10 flex flex-col gap-4">
-        <div className="flex items-center justify-between">
-          {mode === 'local' ? (
-            <div className="flex items-center gap-2 rounded-full bg-stone-800 px-4 py-2 text-sm font-bold text-amber-400 border border-amber-500/30">
-              <span>⏳ {turnTimeLeft}s</span>
-              <span className="text-xs text-red-400">({currentWarnings}/3 զգուշացում)</span>
-            </div>
-          ) : (
-            <div className="w-[72px]" />
-          )}
-          <span className="text-sm font-semibold">{status}</span>
+      {/* تخته: تمام فضای باقی‌مانده */}
+      <div className="relative z-10 h-full min-w-0 flex-1">
+        <Board
+          points={toPointViews(board.points)}
+          bar={board.bar}
+          off={board.off}
+          selected={selected}
+          targets={targets}
+          labels={labels}
+          onSpotClick={handleSpotClick}
+        />
+      </div>
+
+      {/* ستون کناری: منو، وضعیت، تاس */}
+      <div className="relative z-10 flex h-full w-28 shrink-0 flex-col items-center justify-between py-1">
+        <div className="flex w-full flex-col items-center gap-2">
           <button
             type="button"
             onClick={handleExit}
-            className="rounded-full bg-stone-700 px-4 py-2 text-sm font-semibold active:scale-95"
+            className="w-full rounded-full bg-stone-700/80 px-3 py-1.5 text-xs font-semibold text-amber-100 active:scale-95"
           >
             {t('game.menu')}
           </button>
+          <span className="text-center text-xs font-semibold leading-tight text-amber-200">
+            {status}
+          </span>
+          {hasTimer && phase !== 'ended' && (
+            <div className="flex items-center gap-1 rounded-full border border-amber-500/30 bg-stone-800 px-2 py-1 text-xs font-bold text-amber-400">
+              <span>⏳ {turnTimeLeft}s</span>
+              <span className="text-[10px] text-red-400">({currentWarnings}/3)</span>
+            </div>
+          )}
         </div>
 
-        {timeoutMessage && mode === 'local' && (
-          <div className="absolute top-16 left-1/2 -translate-x-1/2 z-40 rounded-xl bg-red-600/90 px-4 py-2 text-sm font-bold text-white shadow-lg animate-bounce">
-            {timeoutMessage}
-          </div>
-        )}
-
-        <div className="relative z-20">
-          <Board
-            points={toPointViews(board.points)}
-            bar={board.bar}
-            off={board.off}
-            selected={selected}
-            targets={targets}
-            labels={labels}
-            onSpotClick={handleSpotClick}
-          />
-        </div>
-
-        <div className="flex min-h-[56px] items-center justify-center relative z-20">
+        <div className="flex min-h-[60px] w-full items-center justify-center">
           <Dice
             dice={toDiceItems(gameState)}
             canRoll={canRoll}
@@ -185,28 +241,41 @@ export function GameBoardScreen({ onExit }: GameBoardScreenProps) {
           />
         </div>
 
-        {phase === 'ended' && (
-          <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/70 p-6">
-            <div className="flex w-full max-w-xs flex-col items-center gap-4 rounded-2xl bg-stone-800 p-6 text-center">
-              <h2 className="text-2xl font-bold">{winText}</h2>
+        <div className="h-1" />
+      </div>
+
+      {hasTimer && timeoutMessage && (
+        <div className="absolute left-1/2 top-2 z-40 -translate-x-1/2 animate-bounce rounded-xl bg-red-600/90 px-3 py-1 text-xs font-bold text-white shadow-lg">
+          {timeoutMessage}
+        </div>
+      )}
+
+      {/* پایان بازی */}
+      {phase === 'ended' && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/80 p-6 backdrop-blur-sm">
+          <div className="flex w-full max-w-xs flex-col items-center gap-3 rounded-2xl border border-amber-500/30 bg-stone-800 p-5 text-center shadow-2xl">
+            <h2 className="text-xl font-bold text-amber-300">{winText}</h2>
+            {mode !== 'online' && (
               <button
                 type="button"
                 onClick={startMatch}
-                className="w-full rounded-full bg-amber-500 px-6 py-3 font-bold text-stone-900 active:scale-95"
+                className="w-full rounded-full bg-amber-500 px-6 py-2.5 text-sm font-bold text-stone-900 shadow-md active:scale-95"
               >
                 {t('game.newGame')}
               </button>
-              <button
-                type="button"
-                onClick={handleExit}
-                className="w-full rounded-full bg-stone-700 px-6 py-3 font-semibold active:scale-95"
-              >
-                {t('game.menu')}
-              </button>
-            </div>
+            )}
+            <button
+              type="button"
+              onClick={handleExit}
+              className="w-full rounded-full bg-stone-700 px-6 py-2.5 text-sm font-semibold text-gray-200 active:scale-95"
+            >
+              {t('game.menu')}
+            </button>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
+
+export default GameBoardScreen;

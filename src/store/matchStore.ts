@@ -1,3 +1,5 @@
+import i18n from '../locales';
+import { playAiTurn } from '../game/ai/simpleAi';
 import { create } from 'zustand';
 import {
     createNewGame,
@@ -8,7 +10,7 @@ import {
 import type { GameState } from '../game/engine';
 import type { PipMove as Move } from '../game/engine/types';
 
-export type MatchMode = 'ai' | 'local';
+export type MatchMode = 'ai' | 'local' | 'online';
 export type AiDifficulty = 'easy' | 'medium' | 'hard';
 export type Difficulty = AiDifficulty;
 export type PlayerColor = 'white' | 'black';
@@ -21,14 +23,6 @@ const DRAFT_DEFAULTS = {
   playerColor: 'white' as PlayerColor,
 };
 
-const playAiTurn = (state: GameState, _difficulty: Difficulty): GameState => {
-  const moves = listMoves(state);
-  if (moves.length === 0) {
-    return { ...state, turn: state.turn === 'white' ? 'black' : 'white' };
-  }
-  const randomMove = moves[Math.floor(Math.random() * moves.length)];
-  return applyPlayerMove(state, randomMove);
-};
 
 interface MatchStore {
   mode: MatchMode;
@@ -260,13 +254,13 @@ export const useMatchStore = create<MatchStore>((set, get) => ({
             phase: 'ended',
             winner: currentTurn === 'white' ? 'black' : 'white',
           },
-          timeoutMessage: 'Ժամանակը սպառվել է (Պարտություն)',
+          timeoutMessage: i18n.t('game.timeoutLoss'),
         });
       } else {
         set({
           warnings: currentWarnings,
           turnTimeLeft: 45,
-          timeoutMessage: `Զգուշացում ${currentWarnings[currentTurn]}/3: Ժամանակը սպառվեց!`,
+          timeoutMessage: i18n.t('game.timeoutWarning', { n: currentWarnings[currentTurn] }),
         });
         setTimeout(() => set({ timeoutMessage: null }), 3000);
       }

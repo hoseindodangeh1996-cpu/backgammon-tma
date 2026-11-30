@@ -10,10 +10,18 @@ interface BarProps {
 
 const MAX_VISIBLE = 3;
 
-function BarStack({ color, count, selected }: { color: 'white' | 'black'; count: number; selected: boolean }) {
+function BarStack({
+  color,
+  count,
+  selected,
+}: {
+  color: 'white' | 'black';
+  count: number;
+  selected: boolean;
+}) {
   const visible = Math.min(count, MAX_VISIBLE);
   return (
-    <div className="flex w-full flex-col gap-1 px-[8%]">
+    <div className="relative z-10 flex w-full flex-col gap-1 px-[8%]">
       {Array.from({ length: visible }, (_, i) => (
         <Checker
           key={i}
@@ -32,8 +40,11 @@ export function Bar({ whiteCount, blackCount, isSelected, onClick, ariaLabel }: 
       type="button"
       aria-label={ariaLabel}
       onClick={onClick}
-      className="flex h-full w-full flex-col justify-between rounded-md bg-amber-950 py-2"
+      className="relative flex h-full w-full flex-col justify-between rounded-md py-2"
     >
+      {/* خط سیاه کلفت وسط تخته (برای کلفت‌تر شدن w-3 را به w-4 تغییر بده) */}
+      <div className="pointer-events-none absolute inset-y-0 left-1/2 w-3 -translate-x-1/2 rounded-full bg-black" />
+
       <BarStack color="black" count={blackCount} selected={isSelected} />
       <BarStack color="white" count={whiteCount} selected={isSelected} />
     </button>

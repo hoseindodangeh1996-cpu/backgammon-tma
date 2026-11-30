@@ -6,9 +6,10 @@ import { useAppStore } from '@/store/appStore';
 import { useMatchStore } from '@/store/matchStore';
 import { env } from '@/config/env';
 import { MenuCardButton } from '@/components/ui/MenuCardButton';
+import { LanguageSwitch } from '@/components/ui/LanguageSwitch';
 
 /**
- * Polished Armenian main menu — AI / local / settings CTAs.
+ * Polished main menu — AI / online / settings CTAs + language switch.
  */
 export function MainMenuScreen() {
   const { t } = useTranslation();
@@ -16,7 +17,6 @@ export function MainMenuScreen() {
   const { impact } = useHaptic();
   const setScreen = useAppStore((s) => s.setScreen);
   const resetDraft = useMatchStore((s) => s.resetDraft);
-  const startLocalMatch = useMatchStore((s) => s.startLocalMatch);
 
   const onPlayAi = () => {
     impact('medium');
@@ -24,10 +24,9 @@ export function MainMenuScreen() {
     setScreen('setup');
   };
 
-  const onPlayLocal = () => {
+  const onPlayOnline = () => {
     impact('medium');
-    startLocalMatch();
-    setScreen('game');
+    setScreen('search');
   };
 
   const onSettings = () => {
@@ -44,6 +43,8 @@ export function MainMenuScreen() {
             'radial-gradient(ellipse at 50% 0%, rgba(212,175,55,0.12), transparent 55%), radial-gradient(ellipse at 80% 100%, rgba(107,63,36,0.35), transparent 50%)',
         }}
       />
+
+      <LanguageSwitch className="absolute right-4 top-4 z-20" />
 
       <header className="animate-rise-in relative z-10 mt-6 flex w-full max-w-sm flex-col items-center text-center">
         <div className="mb-4 h-px w-16 bg-gradient-to-r from-transparent via-gold/60 to-transparent" />
@@ -74,10 +75,10 @@ export function MainMenuScreen() {
         />
         <MenuCardButton
           variant="secondary"
-          title={t('menu.playLocal')}
-          hint={t('menu.playLocalHint')}
-          icon={<span className="font-display text-xl">♟</span>}
-          onClick={onPlayLocal}
+          title={t('menu.playOnline')}
+          hint={t('menu.playOnlineHint')}
+          icon={<span className="text-lg">🌐</span>}
+          onClick={onPlayOnline}
         />
         <MenuCardButton
           variant="ghost"

@@ -1,3 +1,4 @@
+import i18n from '@/locales';
 import { create } from 'zustand';
 import type { TelegramUserSnapshot } from '@/services/telegram';
 
@@ -24,7 +25,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
 
   displayName: () => {
     const user = get().user;
-    if (!user) return 'Խաղացող';
-    return user.firstName || user.username || 'Խաղացող';
+    if (!user) return i18n.t('common.player');
+    return user.firstName || user.username || i18n.t('common.player');
   },
 }));

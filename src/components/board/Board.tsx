@@ -24,15 +24,23 @@ export function Board({ points, bar, off, selected, targets, labels, onSpotClick
 
   return (
     <div
-      className="grid w-full gap-x-0.5 gap-y-2 rounded-xl bg-amber-900 p-2 shadow-2xl"
-      style={{ gridTemplateColumns: 'repeat(6, 1fr) 0.9fr repeat(6, 1fr) 1.1fr' }}
+      className="grid h-full w-full gap-x-0.5 gap-y-1 rounded-xl p-1.5 shadow-2xl border border-amber-600/40"
+      style={{
+        gridTemplateColumns:
+          'repeat(6, minmax(0, 1fr)) minmax(0, 0.8fr) repeat(6, minmax(0, 1fr)) minmax(0, 1fr)',
+        gridTemplateRows: 'minmax(0, 1fr) minmax(0, 1fr)',
+      }}
     >
       {Array.from({ length: 24 }, (_, i) => i + 1).map((index) => {
         const { col, row } = cell(index);
         const p = byIndex.get(index);
         const color: CheckerColor | null = p?.color ?? null;
         return (
-          <div key={index} style={{ gridColumn: col, gridRow: row }}>
+          <div
+            key={index}
+            style={{ gridColumn: col, gridRow: row }}
+            className="flex min-h-0 min-w-0 items-center justify-center"
+          >
             <Point
               index={index}
               position={row === 1 ? 'top' : 'bottom'}
@@ -47,7 +55,10 @@ export function Board({ points, bar, off, selected, targets, labels, onSpotClick
         );
       })}
 
-      <div style={{ gridColumn: 7, gridRow: '1 / span 2' }}>
+      <div
+        style={{ gridColumn: 7, gridRow: '1 / span 2' }}
+        className="flex min-h-0 min-w-0 items-center justify-center"
+      >
         <Bar
           whiteCount={bar.white}
           blackCount={bar.black}
@@ -57,7 +68,10 @@ export function Board({ points, bar, off, selected, targets, labels, onSpotClick
         />
       </div>
 
-      <div style={{ gridColumn: 14, gridRow: '1 / span 2' }}>
+      <div
+        style={{ gridColumn: 14, gridRow: '1 / span 2' }}
+        className="flex min-h-0 min-w-0 items-center justify-center"
+      >
         <Home
           whiteOff={off.white}
           blackOff={off.black}
